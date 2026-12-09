@@ -422,7 +422,7 @@ probe 측정치(release, 1회 예열 후 1회, 노이즈 있음):
 | L15 | 필요 크기 항상 기록, `buf = NULL, cap = 0` 크기 조회, null은 `InvalidInput` | [capi/src/lib.rs](capi/src/lib.rs) | `frame_size_query_reports_required_size` |
 | L16 | M4(b)와 같음 | [pack.rs](src/pack.rs) | 같음 |
 
-**§5 테스트 공백:** 1(회귀) ✅, 3(FTZ/DAZ) ✅. 2(속성)는 의존성 없이 자체 xorshift 대조로 부분 반영(`pack` 300건, 누산기 400건, `add_up`/`mul_up` 4 000건). 5(교차 검증)는 Lehmer↔Euclid, π 표↔Machin, `pack`↔구 구현으로 부분 반영. 4(퍼징)는 미착수. 6(Miri)·7(타깃 매트릭스)은 [.github/workflows/ci.yml](.github/workflows/ci.yml)에 작성했고 로컬에서는 돌려 보지 못했습니다.
+**§5 테스트 공백:** 1(회귀) ✅, 3(FTZ/DAZ) ✅. 2(속성)는 의존성 없이 자체 xorshift 대조로 부분 반영(`pack` 300건, 누산기 400건, `add_up`/`mul_up` 4 000건). 5(교차 검증)는 Lehmer↔Euclid, π 표↔Machin, `pack`↔구 구현으로 부분 반영. 4(퍼징)는 미착수. 6(Miri)·7(타깃 매트릭스)은 [.github/workflows/ci.yml](.github/workflows/ci.yml)에 작성했고, GitHub Actions에서 모두 통과했습니다([§9.4](#94-로컬에서-검증하지-못한-것)).
 
 **§6 빌드:** 워크스페이스 분리 ✅(코어 `rlib`이 `--no-default-features`로 clippy 통과). `lto`는 그대로입니다.
 
@@ -463,9 +463,13 @@ M2 회귀 테스트(FTZ|DAZ 상태에서 `add_up`/`mul_up` 호출)가 실패했�
 
 ### 9.4 로컬에서 검증하지 못한 것
 
-- MSRV 1.88 빌드(설치된 툴체인은 1.100.1뿐)
-- i686, aarch64(`mrs fpcr` 분기), Miri
-- CI 워크플로 자체(이 디렉터리는 git 저장소가 아님)
+리뷰 당시 로컬 환경(x86_64 Windows, 툴체인 1.100.1)에서는 아래를 돌릴 수 없었습니다. 이후 GitHub Actions CI에서 모두 통과했습니다(2026-12-10).
+
+- MSRV 1.88 빌드: Linux·Windows·macOS에서 테스트 통과
+- i686: 테스트 통과. 첫 실행에서 테스트 일부가 빠른 경로를 전제하고 있어, FPU 상태를 읽을 수 없는 플랫폼의 설계대로(GEMM `ExactOnly`, 솔버 `Unsupported`) 검사하도록 고쳤습니다. SPD 솔버는 입력 검증을 FPU 검사보다 먼저 하도록 순서를 바꿨습니다.
+- aarch64(`mrs fpcr` 분기): Apple Silicon macOS에서 테스트 통과
+- Miri: `rpsi10-capi` 테스트 통과
+- CI 워크플로 자체: 위 작업이 모두 실제로 도는 것을 확인
 
 ---
 
