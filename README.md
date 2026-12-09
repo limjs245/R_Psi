@@ -299,6 +299,7 @@ T1–T8의 내용과 독립 계산 대조 방법은 [docs/GUIDE.md §6](docs/GUI
 | [docs/spec/r_psi_v10_0_rust.md](docs/spec/r_psi_v10_0_rust.md) | R_Psi v10.0 Rust 명세: 크레이트 구조, 타입, 적합성 테스트 T1–T8 |
 | [SPEC_ERRATA.md](SPEC_ERRATA.md) | 위 두 명세의 정오표 E1–E13(구현과 테스트로 확인한 수정 사항과 근거 테스트) |
 | [CODE_REVIEW.md](CODE_REVIEW.md) | 코드 리뷰(H1–H3, M1–M6, L1–L16)와 §9 조치 현황 |
+| [SECURITY.md](SECURITY.md) | 보안 정책: 지원 버전, 비공개 취약점 보고 방법, 범위 |
 | `cargo doc --open` | 모듈·함수 단위 API 문서와 각 정리(Theorem)의 증명 요지 |
 
 `docs/spec/`의 두 명세는 v10.0 원본 그대로입니다. 구현은 원본에 [SPEC_ERRATA.md](SPEC_ERRATA.md)의 E1–E13을 적용한 내용을 따릅니다. 둘이 다르면 정오표가 우선합니다. 코드 안의 정리 번호(Theorem 1, 3, 5, 6)와 절 번호(§)는 이 두 명세를 가리킵니다.
@@ -315,7 +316,8 @@ rpsi10/
 ├── LICENSE-APACHE          Apache License 2.0 전문
 ├── SPEC_ERRATA.md          명세 정오표 E1–E13
 ├── CODE_REVIEW.md          코드 리뷰와 조치 현황
-├── .github/workflows/      CI 매트릭스
+├── SECURITY.md             보안 정책(취약점 보고)
+├── .github/workflows/      CI 매트릭스, CodeQL 보안 분석
 ├── .gitignore              빌드 산출물(target/), 프로파일링 출력, 로컬 설정 제외
 ├── docs/
 │   ├── GUIDE.md            사용 가이드
