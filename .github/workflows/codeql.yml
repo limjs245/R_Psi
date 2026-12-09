@@ -45,8 +45,9 @@ jobs:
         include:
         - language: actions
           build-mode: none
-        - language: c-cpp
-          build-mode: none
+        # c-cpp는 분석하지 않습니다. C 계열 파일은 헤더 capi/include/rpsi10.h
+        # 하나뿐이라 CodeQL이 추출할 소스가 없어 "No source files found"로
+        # 실패합니다. C API의 구현은 Rust(capi/src)이므로 rust 분석에 포함됩니다.
         - language: rust
           build-mode: none
         # CodeQL supports the following values keywords for 'language': 'actions', 'c-cpp', 'csharp', 'go', 'java-kotlin', 'javascript-typescript', 'python', 'ruby', 'rust', 'swift'
