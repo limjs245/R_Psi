@@ -39,7 +39,7 @@ rpsi10   : 0 < exp(−1000)                 → TriBool::True (양수임을 증�
 8. [제한 사항과 주의점](#8-제한-사항과-주의점)
 9. [관련 문서](#9-관련-문서)
 10. [저장소 구조](#10-저장소-구조)
-11. [라이선스](#11-라이선스)
+11. [저자와 라이선스](#11-저자와-라이선스)
 
 ---
 
@@ -350,9 +350,19 @@ rpsi10/
 
 ---
 
-## 11. 라이선스
+## 11. 저자와 라이선스
 
-다음 둘 중 하나를 선택해 사용할 수 있습니다(`MIT OR Apache-2.0`).
+### 저자
+
+- **저작권자:** limjs245
+- **R_Psi v10.0 체계 구상:** limjs245, Google Gemini
+- **Rust 구현:** Claude(Anthropic)가 limjs245의 요청과 검토에 따라 작성했습니다.
+
+Google Gemini와 Claude는 AI 도구로 참여했으며 저작권자가 아닙니다.
+
+### 라이선스
+
+저장소 전체(코드, 문서, [`docs/spec/`](docs/spec/)의 명세 원본 포함)는 다음 둘 중 하나를 선택해 사용할 수 있습니다(`MIT OR Apache-2.0`).
 
 - MIT 라이선스: [LICENSE-MIT](LICENSE-MIT)
 - Apache License 2.0: [LICENSE-APACHE](LICENSE-APACHE)

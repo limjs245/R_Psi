@@ -5,6 +5,8 @@ edition = "2021"
 rust-version = "1.88"
 description = "R_Psi v10.0 C99 ABI (cdylib/staticlib) over the rpsi10 core crate"
 license = "MIT OR Apache-2.0"
+authors = ["limjs245"]
+repository = "https://github.com/limjs245/R_Psi"
 publish = false
 
 [lib]
