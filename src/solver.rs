@@ -418,9 +418,6 @@ pub fn certify_spd_ball(center: &SparseSym, radius: &SparseSym, alpha: Option<f6
     if n > SPD_MAX_N {
         return RPsiOutcome::fail(RPsiStatus::ResourceLimit);
     }
-    if !check_fpu_env() {
-        return RPsiOutcome::fail(RPsiStatus::Unsupported);
-    }
     let (ce, re) = match (sorted_lower(center, false), sorted_lower(radius, true)) {
         (Some(c), Some(r)) => (c, r),
         _ => return RPsiOutcome::fail(RPsiStatus::InvalidInput),
@@ -428,6 +425,12 @@ pub fn certify_spd_ball(center: &SparseSym, radius: &SparseSym, alpha: Option<f6
     let Some(m) = Profile::from_sorted(n, &ce) else {
         return RPsiOutcome::fail(RPsiStatus::ResourceLimit);
     };
+    // input errors first (as in `krawczyk_solve`), so that they read the same
+    // on every platform; the float tests above can only misjudge under
+    // FTZ/DAZ, and that environment is refused right here
+    if !check_fpu_env() {
+        return RPsiOutcome::fail(RPsiStatus::Unsupported);
+    }
     // ||R||_∞ (upward) and Gershgorin bounds valid for every A in the ball,
     // accumulated straight from the entry lists (each off-diagonal entry
     // charged to both of its rows)
@@ -609,11 +612,25 @@ impl SqrtApprox for f64 {
 mod tests {
     use super::*;
 
+    /// The numerical checks need a readable FPU state (x86_64, aarch64).
+    /// Elsewhere (i686, Miri, ...) both solvers answer `Unsupported` by
+    /// design: that is checked instead, and the caller's test ends.
+    fn env_ready(status: RPsiStatus) -> bool {
+        if check_fpu_env() {
+            return true;
+        }
+        assert_eq!(status, RPsiStatus::Unsupported);
+        false
+    }
+
     #[test]
     fn krawczyk_well_conditioned() {
         let a = [4.0, 1.0, 0.0, 1.0, 3.0, 1.0, 0.0, 1.0, 2.0];
         let b = [1.0, 2.0, 3.0];
         let r = krawczyk_solve(&a, 3, &b);
+        if !env_ready(r.outcome.status) {
+            return;
+        }
         let enc = r.outcome.value.unwrap();
         assert!(r.diag.q_bound < 1e-10);
         assert!(enc.radius < 1e-12);
@@ -623,6 +640,9 @@ mod tests {
     fn krawczyk_singular_is_inconclusive() {
         let a = [1.0, 2.0, 2.0, 4.0];
         let r = krawczyk_solve(&a, 2, &[1.0, 1.0]);
+        if !env_ready(r.outcome.status) {
+            return;
+        }
         assert_eq!(r.outcome.status, RPsiStatus::Inconclusive);
     }
 
@@ -636,7 +656,11 @@ mod tests {
                 lower.push((i, i - 1, -1.0));
             }
         }
-        let cert = certify_spd(&SparseSym { n, lower: lower.clone() }, None).value.unwrap();
+        let out = certify_spd(&SparseSym { n, lower: lower.clone() }, None);
+        if !env_ready(out.status) {
+            return;
+        }
+        let cert = out.value.unwrap();
         // λ_min = 4 sin²(π/102) = 0.0037933…; the certificate must stay below it
         assert!(cert.alpha > 0.0 && cert.alpha < 0.003_793_3);
         assert!(cert.residual_norm > 0.0 && cert.radius_norm == 0.0, "{cert:?}");
@@ -660,9 +684,18 @@ mod tests {
     fn spd_ball_matrix_subtracts_radius_norm() {
         let n = 50;
         let c = SparseSym { n, lower: tridiag(n) };
+        // negative / non-finite radii and mismatched sizes are rejected (on
+        // every platform: input errors come before the FPU check)
+        let neg = SparseSym { n, lower: vec![(0, 0, -1e-9)] };
+        assert_eq!(certify_spd_ball(&c, &neg, None).status, RPsiStatus::InvalidInput);
+        assert_eq!(certify_spd_ball(&c, &SparseSym { n: n + 1, lower: Vec::new() }, None).status, RPsiStatus::InvalidInput);
         // small radii: every A in the ball is still SPD (||R||_∞ <= 3e-4 < λ_min)
         let small = SparseSym { n, lower: tridiag(n).iter().map(|&(i, j, _)| (i, j, 1e-4)).collect() };
-        let cert = certify_spd_ball(&c, &small, None).value.unwrap();
+        let out = certify_spd_ball(&c, &small, None);
+        if !env_ready(out.status) {
+            return;
+        }
+        let cert = out.value.unwrap();
         assert!(cert.radius_norm >= 3e-4);
         assert!(cert.alpha > 0.0 && cert.alpha < 0.003_793_3 - 2e-4);
         // diagonal radius 1e-2 > λ_min(C): the ball contains indefinite matrices
@@ -670,10 +703,6 @@ mod tests {
         assert_eq!(certify_spd_ball(&c, &wide, Some(0.0)).status, RPsiStatus::Inconclusive);
         // ... although the center alone certifies at α = 0
         assert_eq!(certify_spd(&c, Some(0.0)).status, RPsiStatus::Ok);
-        // negative / non-finite radii and mismatched sizes are rejected
-        let neg = SparseSym { n, lower: vec![(0, 0, -1e-9)] };
-        assert_eq!(certify_spd_ball(&c, &neg, None).status, RPsiStatus::InvalidInput);
-        assert_eq!(certify_spd_ball(&c, &SparseSym { n: n + 1, lower: Vec::new() }, None).status, RPsiStatus::InvalidInput);
     }
 
     #[test]
@@ -693,7 +722,11 @@ mod tests {
         let lower: Vec<_> = tridiag(n).into_iter().map(|(i, j, v)| if i == j { (i, j, v - 3.0) } else { (i, j, v) }).collect();
         let c = SparseSym { n, lower };
         let lam = 4.0 * libm_free_sin_sq(core::f64::consts::PI / (2.0 * (n as f64 + 1.0))) - 3.0;
-        let cert = certify_spd(&c, None).value.unwrap();
+        let out = certify_spd(&c, None);
+        if !env_ready(out.status) {
+            return;
+        }
+        let cert = out.value.unwrap();
         assert!(cert.alpha < lam && cert.alpha > lam - 1.5, "{cert:?}");
         assert!((cert.estimate - lam).abs() < 1e-6, "{cert:?}");
         assert_eq!(certify_spd(&c, Some(-2.995)).status, RPsiStatus::Ok);
@@ -718,7 +751,11 @@ mod tests {
                 lower.push((i, j, if i == j { 10.0 } else { 0.25 }));
             }
         }
-        let cert = certify_spd(&SparseSym { n, lower }, None).value.unwrap();
+        let out = certify_spd(&SparseSym { n, lower }, None);
+        if !env_ready(out.status) {
+            return;
+        }
+        let cert = out.value.unwrap();
         // eigenvalues: 10 - 0.25 (multiplicity n-1) and 10 + 0.25(n-1)
         assert!(cert.alpha > 4.0 && cert.alpha < 9.75, "{cert:?}");
         assert!((cert.estimate - 9.75).abs() < 1e-9, "{cert:?}");

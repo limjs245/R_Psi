@@ -324,20 +324,24 @@ mod tests {
         assert_eq!(exp_of(0.75), -1);
         assert_eq!(exp_of(f64::from_bits(1)), -1074);
         assert!(exp_of(0.0) < -2000);
-        assert!(check_fpu_env(), "test harness must run under RNE without FTZ/DAZ");
+        // the test harness runs under RNE without FTZ/DAZ; the register can
+        // only be read on x86_64 / aarch64 (elsewhere, and under Miri, the
+        // check reports `false` by design)
+        let readable = cfg!(all(not(miri), any(target_arch = "x86_64", target_arch = "aarch64")));
+        assert_eq!(check_fpu_env(), readable);
     }
 
     #[test]
     fn guard_accepts_ordinary_products() {
         let r = two_prod_guarded(0.1, 0.3);
-        #[cfg(feature = "std")]
-        {
-            let (p, e) = r.expect("with std the guard must accept 0.1·0.3");
+        if cfg!(feature = "std") && check_fpu_env() {
+            let (p, e) = r.expect("with std and a checked FPU the guard must accept 0.1·0.3");
             assert_eq!(p, 0.1 * 0.3);
             assert!(e != 0.0);
+        } else {
+            // no FMA (`no_std`) or no readable FPU state (i686, Miri, ...):
+            // every pair routes to Layer 1
+            assert!(r.is_none());
         }
-        // without `std` there is no FMA: every pair routes to Layer 1
-        #[cfg(not(feature = "std"))]
-        assert!(r.is_none());
     }
 }

@@ -284,7 +284,7 @@ T1–T8의 내용과 독립 계산 대조 방법은 [docs/GUIDE.md §6](docs/GUI
 - **Hot 반경 저장:** FP32 레인에 저장되는 반경은 위로 반올림됩니다. `get(i)`로 읽은 반경은 `set`할 때보다 약간 클 수 있습니다(절대 작아지지 않음).
 - **패닉:** 공개 API는 잘못된 입력에 패닉하지 않습니다. 단, 호출자의 범위 밖 슬라이스 인덱싱(예: `HotTensor::stream_a()[i]`)은 Rust의 일반 규칙대로 패닉할 수 있습니다.
 - **상수 시간 아님:** 실행 시간이 입력 값에 의존합니다. 암호용으로 설계되지 않았습니다.
-- **로컬에서 검증하지 않은 것:** MSRV 1.88 실제 빌드, i686·aarch64 실행, Miri. CI 워크플로에는 포함되어 있습니다.
+- **검증한 플랫폼:** 로컬 개발과 벤치마크는 x86_64 Windows 한 대에서 했습니다. MSRV 1.88 빌드(Linux·Windows·macOS), i686(빠른 경로가 모두 꺼지는 32비트), aarch64(Apple Silicon, FPCR 검사)는 [CI](.github/workflows/ci.yml)에서 테스트가 통과했습니다. Miri는 C ABI 크레이트(`rpsi10-capi`)의 테스트에만 돌립니다. 그 밖의 아키텍처(RISC-V, 빅엔디언 등)는 아직 테스트하지 않았습니다.
 - **퍼징:** 아직 `cargo fuzz` 대상이 없습니다(`decode_frame`, `from_bytes`, `from_decimal_str`, C 진입점이 우선 후보).
 
 ---

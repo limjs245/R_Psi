@@ -655,8 +655,9 @@ mod tests {
         let a = BallMatrix::new(m, n, ac.clone(), ar.clone()).unwrap();
         let b = BallMatrix::from_points(n, p, bc.clone()).unwrap();
         let (cm, rep) = gemm_certified(&a, &b, &GemmOptions::default()).value.unwrap();
-        // without `std` (no FMA) the exact path is the correct choice
-        assert_eq!(rep.path, if cfg!(feature = "std") { GemmPath::Layer0 } else { GemmPath::ExactOnly });
+        // without `std` (no FMA) or a readable FPU state (i686, Miri, ...)
+        // the exact path is the correct choice
+        assert_eq!(rep.path, if cfg!(feature = "std") && check_fpu_env() { GemmPath::Layer0 } else { GemmPath::ExactOnly });
         for i in 0..m {
             for j in 0..p {
                 let mut ex = BigRat::zero();
