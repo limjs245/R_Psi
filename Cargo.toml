@@ -1,0 +1,49 @@
+[package]
+name = "rpsi10"
+version = "10.0.0"
+edition = "2021"
+# MSRV (review L2): `<[T]>::as_chunks` and `f64::next_up` need 1.88 / 1.86.
+rust-version = "1.88"
+description = "R_Psi v10.0: Dual-Layer Symbiotic Certified Real Arithmetic (reference implementation)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+# The C ABI (cdylib/staticlib, `unsafe extern "C"`) is the separate member
+# `capi/` (review H3/§6): this core crate is a plain rlib, so it also builds
+# and lints as `no_std + alloc`.
+members = [".", "capi"]
+default-members = ["."]
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = ["std"]
+# std: hardware FMA (f64::mul_add / f32::mul_add), runtime CPU feature detection,
+# AVX2 GEMM kernel, scoped-thread tests.
+# Without std the crate is `no_std + alloc`; every FMA-dependent fast path
+# routes to the exact integer layers instead (always sound, slower).
+std = []
+
+[dependencies]
+# 외부 필수 의존성 0개 (spec §0)
+
+[profile.release]
+# fast-math / FP reassociation is never enabled (spec §1.2).
+opt-level = 3
+debug = false
+lto = false
+# The rpsi10-capi `catch_unwind` firewall needs unwinding panics: never set "abort".
+panic = "unwind"
+
+[profile.dev]
+panic = "unwind"
+
+[profile.bench]
+opt-level = 3
+debug = false
+
+[[bench]]
+name = "core"
+harness = false   # zero-dependency timing harness (std::time::Instant)

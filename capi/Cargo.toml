@@ -1,0 +1,18 @@
+[package]
+name = "rpsi10-capi"
+version = "10.0.0"
+edition = "2021"
+rust-version = "1.88"
+description = "R_Psi v10.0 C99 ABI (cdylib/staticlib) over the rpsi10 core crate"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "rpsi10_capi"
+# The C ABI lives only here, so the core `rpsi10` crate stays a pure rlib that
+# also builds (and lints) without `std`.
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+# std is required: every entry point runs inside a `catch_unwind` firewall
+rpsi10 = { path = "..", default-features = true }

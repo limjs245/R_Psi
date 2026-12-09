@@ -1,0 +1,33 @@
+# ── Rust / Cargo ──────────────────────────────────────────────
+# Build output of the whole workspace (rpsi10 + capi share one target dir).
+/target/
+**/target/
+# rustfmt backup files
+**/*.rs.bk
+# Cargo.lock is committed on purpose: the workspace builds a cdylib/staticlib
+# (capi), and a pinned lock keeps CI and release builds reproducible.
+
+# ── Profiling and coverage output ──────────────────────────────
+*.profraw
+*.profdata
+perf.data
+perf.data.old
+flamegraph.svg
+*.pdb
+
+# ── Local tooling and secrets ─────────────────────────────────
+.env
+.env.*
+.claude/settings.local.json
+
+# ── Editors and IDEs ──────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ── OS metadata ───────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini

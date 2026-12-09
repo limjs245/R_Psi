@@ -1,0 +1,66 @@
+# CODE_REVIEW.md §5–§6: std / no_std / MSRV / clippy / capi / 타깃 매트릭스 / Miri.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, ${{ matrix.toolchain }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-14] # macos-14 = aarch64 (FPCR 분기)
+        toolchain: [stable, "1.88"]                   # 1.88 = Cargo.toml rust-version
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.toolchain }}
+      - name: workspace tests (release)
+        run: cargo test --workspace --release
+      - name: workspace tests (debug)
+        run: cargo test --workspace
+      - name: no_std core (lib only)
+        run: cargo test -p rpsi10 --no-default-features --lib
+
+  i686:
+    # 32비트: 빠른 경로가 모두 꺼지는 경로, L1(길이 덧셈 오버플로)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-unknown-linux-gnu
+      - run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+      - run: cargo test --workspace --target i686-unknown-linux-gnu
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo clippy --workspace --all-targets
+      - run: cargo clippy -p rpsi10 --no-default-features --lib
+      - run: cargo doc --workspace --no-deps
+
+  miri:
+    # FFI raw 포인터 경로 (CODE_REVIEW §5 항목 6). Miri에서는 asm이 꺼지고
+    # check_fpu_env() == false 이므로 모든 연산이 정확 정수 경로를 탑니다.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri
+      - run: cargo miri test -p rpsi10-capi
+        env:
+          RUSTFLAGS: ""
