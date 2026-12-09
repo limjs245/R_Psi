@@ -1,7 +1,9 @@
 # rpsi10 사용 가이드
 
+[English](../en/GUIDE.md) | **한국어**
+
 `rpsi10`의 핵심 개념, Rust API 사용법, 직렬화 형식, `no_std`, 성능, 검증 방법을 자세히 설명합니다.
-- 처음이라면 [README의 빠른 시작](../README.md#2-빠른-시작)부터 보십시오.
+- 처음이라면 [README의 빠른 시작](README.md#2-빠른-시작)부터 보십시오.
 - C에서 쓰려면 [C API 문서](C_API.md)를 보십시오.
 
 모든 예제는 `std` 기능(기본값)을 가정하고, 실제로 컴파일·실행해 확인했습니다. 주석의 출력값은 그 실행 결과입니다.
@@ -655,7 +657,7 @@ assert_eq!(decode_frame(&corrupted).status, RPsiStatus::InvalidInput); // CRC �
 
 ```toml
 [dependencies]
-rpsi10 = { path = "../rpsi10", default-features = false }
+rpsi10 = { git = "https://github.com/limjs245/R_Psi", default-features = false }
 ```
 
 - `alloc`이 필요합니다. 전역 할당자는 사용하는 쪽에서 제공합니다.
@@ -756,8 +758,8 @@ U9 열의 입력은 다음과 같습니다(명세 §3.6의 두 패턴과 그 경
 | 위치 | 개수 | 내용 |
 |---|---|---|
 | `src/**` 단위 테스트 | 74 (no_std 71) | 모듈별 정리(theorem)와 경계 사례, 구 구현과의 비트 동일성 대조, 무작위 대조 |
-| [`tests/spec_tests.rs`](../tests/spec_tests.rs) | 8 | 명세 §9 필수 적합성 테스트 T1–T8 |
-| [`tests/review_regressions.rs`](../tests/review_regressions.rs) | 9 | 코드 리뷰 지적 사항의 회귀 테스트(H1, H2, M1–M4, L13). FTZ/DAZ를 실제로 켜고 검사하는 테스트 포함 |
+| [`tests/spec_tests.rs`](../../tests/spec_tests.rs) | 8 | 명세 §9 필수 적합성 테스트 T1–T8 |
+| [`tests/review_regressions.rs`](../../tests/review_regressions.rs) | 9 | 코드 리뷰 지적 사항의 회귀 테스트(H1, H2, M1–M4, L13). FTZ/DAZ를 실제로 켜고 검사하는 테스트 포함 |
 | `capi/src/lib.rs` | 5 | ABI 레이아웃, null 포인터, 크기 조회, 오류 경로, ABI 버전 |
 
 **명세 적합성 테스트 T1–T8**
@@ -796,15 +798,16 @@ U9 열의 입력은 다음과 같습니다(명세 §3.6의 두 패턴과 그 경
   - U9 블록 중심화·인접 상쇄 판정 ↔ 정의(정리 5, 명세 §3.6)와 정확 합(한계값 `2^24 − 1`/`2^24` ulp, 이진 구간 경계, 비정규수 포함)
   - `u9::dot_into` ↔ Layer 1 단독 루프
 - **FPU 환경 테스트:** x86_64에서 MXCSR에 FTZ|DAZ를 실제로 켜고 상향 헬퍼가 상계를 유지하는지 확인합니다. 단언은 MXCSR을 복원한 뒤에 합니다.
-- **CI:** [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+- **CI:** [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
   - stable과 MSRV 1.88 × Linux·Windows·macOS(aarch64)
   - i686, no_std, clippy, rustdoc
   - Miri(C ABI 크레이트)
+- **정적 분석:** [CodeQL](../../.github/workflows/codeql.yml)이 Rust 코드와 GitHub Actions 워크플로를 분석합니다.
 
 ### 6.3 실행
 
 ```sh
 cargo test --workspace --release
-cargo test --workspace            # debug, 약 10초
+cargo test --workspace            # debug, 약 2분
 cargo test --no-default-features --lib
 ```

@@ -1,6 +1,8 @@
 # rpsi10 C API
 
-C ABI는 별도 크레이트 [`capi/`](../capi/)(`rpsi10-capi`)에 있습니다. 헤더는 [`capi/include/rpsi10.h`](../capi/include/rpsi10.h)입니다.
+[English](../en/C_API.md) | **한국어**
+
+C ABI는 별도 크레이트 [`capi/`](../../capi/)(`rpsi10-capi`)에 있습니다. 헤더는 [`capi/include/rpsi10.h`](../../capi/include/rpsi10.h)입니다.
 - 이 크레이트는 코어 크레이트 `rpsi10`을 감싸는 얇은 층입니다.
 - 숫자의 의미(공, 상태 코드, 관측)는 [사용 가이드 §1](GUIDE.md#1-핵심-개념)과 같습니다.
 

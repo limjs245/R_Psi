@@ -1,15 +1,19 @@
 # rpsi10 코드 리뷰 — R_Psi v10.0 Rust 구현
 
+[English](../en/CODE_REVIEW.md) | **한국어**
+
 - **대상:** `rpsi10` 크레이트 전체. `src/` 16개 파일(약 6,500줄)과 `tests/`, `benches/`.
 - **방법:**
   1. 전 모듈을 정독했습니다.
   2. 의심 지점은 별도 probe 크레이트(경로 의존성, release 빌드)로 직접 재현했습니다.
-- **기준:** 구현이 내세우는 다섯 가지 전역 불변식([src/lib.rs](src/lib.rs) 5–19행: 포함성, 결정론, 공개 API 무패닉, fast-math 금지, 정규 0)과 명세 정합성, 성능, 유지보수성입니다.
+- **기준:** 구현이 내세우는 다섯 가지 전역 불변식([src/lib.rs](../../src/lib.rs) 5–19행: 포함성, 결정론, 공개 API 무패닉, fast-math 금지, 정규 0)과 명세 정합성, 성능, 유지보수성입니다.
 - **리뷰 시점 상태:**
   - std: 단위 49개와 명세 T1–T8이 통과합니다.
   - no_std: 단위 48개가 통과합니다.
   - clippy(std)는 경고가 없습니다.
-- **조치 후 상태(2026-12-09):** [§9 조치 현황](#9-조치-현황-2026-12-09) 참조. 단위 60 + 명세 8 + 리뷰 회귀 9 + capi 5개 통과, no_std 단위 58개 통과, clippy(std·no_std)·rustdoc 경고 0.
+- **조치 후 상태(2026-12-09):** [§9 조치 현황](#9-조치-현황-2026-12-09) 참조. 단위 60 + 명세 8 + 리뷰 회귀 9 + capi 5개 통과, no_std 단위 58개 통과, clippy(std·no_std)·rustdoc 경고 0. 이후 성능 최적화에서 비트 동일성 대조 테스트가 추가되어, 현재 단위 테스트는 74개(no_std 71개)입니다.
+
+§0–§8과 부록 A의 파일·행 표기(예: `gemm.rs:371-379`, `src/ffi.rs`)는 리뷰 당시 코드 기준입니다. 그 뒤 코드가 바뀌었습니다(예: C ABI는 `src/ffi.rs`에서 [capi/src/lib.rs](../../capi/src/lib.rs)로 옮겼습니다). 현재 코드는 §9가 설명합니다.
 
 표기:
 - ✅ 재현: probe로 실제 동작을 확인한 항목입니다.
@@ -73,7 +77,7 @@
 
 ### H1. GEMM 타일 조기 종료가 오버플로 원소를 방치함 ✅
 
-**위치:** [src/gemm.rs:371-379](src/gemm.rs#L371)
+**위치:** `src/gemm.rs:371-379`
 
 ```rust
 let all_inf = need.iter().all(|&(i, j)| !out_r[i * p + j].is_finite());
@@ -97,9 +101,9 @@ if !all_inf && min_lb > target {
 | `target_radius: Some(1.0)` | `[inf, 1e298]` | `[inf, 1.00000045e290]` | `tiles_skipped: 1`, `RangeWidened` |
 
 - 정확한 값은 `1e309 - 1e309 = 0`입니다. 목표 반경을 주면 결과가 오히려 Entire로 퇴화합니다.
-- 이 출력을 다시 `gemm_certified`에 넣으면 **`InvalidInput`**이 됩니다. `BallMatrix::valid()`([gemm.rs:53-55](src/gemm.rs#L53))가 inf 반경과 비유한 중심을 거부하기 때문입니다.
+- 이 출력을 다시 `gemm_certified`에 넣으면 **`InvalidInput`**이 됩니다. `BallMatrix::valid()`(`gemm.rs:53-55`)가 inf 반경과 비유한 중심을 거부하기 때문입니다.
 
-**같이 고칠 것:** 문서([gemm.rs:29](src/gemm.rs#L29))는 "`radius[i] = +inf` encodes an Entire element"라고 하지만, `valid()`는 이를 거부합니다. 출력 표현과 입력 검증이 불일치합니다.
+**같이 고칠 것:** 문서(`gemm.rs:29`)는 "`radius[i] = +inf` encodes an Entire element"라고 하지만, `valid()`는 이를 거부합니다. 출력 표현과 입력 검증이 불일치합니다.
 
 **수정안:**
 ```rust
@@ -129,10 +133,10 @@ t.pure_f64_bitmap[0] = u64::MAX;
 t.dot(&ones)               // 반경 0    ← 포함성 위반, 오류 없이 반환
 ```
 원인은 두 경로가 서로 다른 신호를 본다는 점입니다.
-- `dot`은 비트맵만 보고 순수 블록으로 처리합니다([hot.rs:713](src/hot.rs#L713)).
+- `dot`은 비트맵만 보고 순수 블록으로 처리합니다(`hot.rs:713`).
 - `get`은 `stream_b`를 봅니다.
 
-**재현 (P2), 패닉:** `HotScalar { phase: 100, .. }.mul(&x)`가 `PHASE_TABLE[self.phase]` 인덱스 범위 초과로 **패닉**합니다([hot.rs:239](src/hot.rs#L239)). 이는 lib.rs 불변식 3("No panics across the public API")에 위배됩니다.
+**재현 (P2), 패닉:** `HotScalar { phase: 100, .. }.mul(&x)`가 `PHASE_TABLE[self.phase]` 인덱스 범위 초과로 **패닉**합니다(`hot.rs:239`). 이는 lib.rs 불변식 3("No panics across the public API")에 위배됩니다.
 - `is_empty`/`is_entire`는 65와 66만 검사합니다. 그래서 67–255는 유한 경로로 들어갑니다.
 - `add`는 패닉 대신 phase 100인 쓰레기 값을 조용히 반환합니다(`to_exact()`가 `None`).
 
@@ -147,7 +151,7 @@ t.dot(&ones)               // 반경 0    ← 포함성 위반, 오류 없이 �
 
 ### H3. safe `extern "C" fn`이 raw 포인터를 역참조함 📖
 
-**위치:** [src/ffi.rs:9-11](src/ffi.rs#L9)과 모든 `#[no_mangle] pub extern "C" fn`
+**위치:** `src/ffi.rs:9-11`과 모든 `#[no_mangle] pub extern "C" fn`
 
 ```rust
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
@@ -169,7 +173,7 @@ pub extern "C" fn rpsi10_add(a: *const RPsi10Val, ...) -> u8 { ... read_unaligne
 
 ### M1. `HotLazy`가 `lo ≠ 0` 피연산자에서 Entire로 붕괴 ✅
 
-**위치:** [src/hot.rs:331-347](src/hot.rs#L331)
+**위치:** `src/hot.rs:331-347`
 
 ```rust
 pub fn from_scalar(s: &HotScalar) -> Option<HotLazy> {
@@ -200,8 +204,8 @@ let r = if s.lo == 0.0 { s.r } else { add_up(s.r, mul_up(s.lo.abs(), phi_up(s.ph
 - `add_up(a, b)`: 예를 들어 `a = 2⁻¹⁰⁰⁰`, `b`가 서브노멀(> ulp(a))이면 DAZ가 `b`를 0으로 읽습니다. 그러면 `up(a) = a + 2⁻¹⁰⁵²`인데, 이는 `a + b`보다 **작습니다.**
 
 대부분의 호출부는 `check_fpu_env()`를 먼저 통과합니다. 예외는 다음과 같습니다.
-- 반경 채널을 쓰는 [acc.rs:228-232](src/acc.rs#L228) `add_radius`와 [acc.rs:261-263](src/acc.rs#L261) `merge`
-- [hot.rs:747](src/hot.rs#L747) `HotTensor::dot`의 반경 누적
+- 반경 채널을 쓰는 `acc.rs:228-232` `add_radius`와 `acc.rs:261-263` `merge`
+- `hot.rs:747` `HotTensor::dot`의 반경 누적
 - `stream.rs`의 collapse 경로
 
 `-ffast-math`로 빌드된 공유 라이브러리가 로드 시 MXCSR의 FTZ/DAZ를 켜는 사례(crtfastmath)가 알려져 있습니다. 따라서 "사용자가 FPU를 건드리지 않는다"는 가정은 약합니다.
@@ -214,7 +218,7 @@ let r = if s.lo == 0.0 { s.r } else { add_up(s.r, mul_up(s.lo.abs(), phi_up(s.ph
 
 ### M3. 복소 곱 Gauss–Karatsuba가 Cold 계층에서 손해 ✅
 
-**위치:** [src/ops.rs:435-451](src/ops.rs#L435)
+**위치:** `src/ops.rs:435-451`
 
 **재현 (P6):** `x = [0.5,1.5] + i[0.5,1.5]`로 `x·x`를 계산했습니다.
 
@@ -249,11 +253,11 @@ probe 측정치(release, 1회 예열 후 1회, 노이즈 있음):
 
 `rpsi10_from_decimal`은 4096바이트까지 받습니다. 따라서 **9바이트 입력으로 0.8초**를 쓸 수 있습니다. 원인은 다음과 같습니다.
 
-1. **모든 `BigRat` 연산이 학교식 Euclid gcd로 정규화합니다**([bigint.rs:474-493](src/bigint.rs#L474)).
+1. **모든 `BigRat` 연산이 학교식 Euclid gcd로 정규화합니다**(`bigint.rs:474-493`).
    - 거듭제곱 2 지름길은 있습니다.
    - 33만 비트 분모에서는 gcd 한 번이 수십–수백 ms입니다.
-2. **`from_decimal_str`([bigint.rs:1084-1088](src/bigint.rs#L1084))이 `BigRat::new(n, 10^k)`로 범용 gcd를 호출합니다.** 분모가 `2^k·5^k`로 알려져 있으므로, `remove_factor(2)`와 `remove_factor(5)`만 하면 충분합니다.
-3. **`pack`의 후보 탐색([pack.rs:105-175](src/pack.rs#L105))이 위상마다 `checked_div`, `mul_pow2`, 13개 거리 계산을 모두 정규화된 BigRat으로 합니다.**
+2. **`from_decimal_str`(`bigint.rs:1084-1088`)이 `BigRat::new(n, 10^k)`로 범용 gcd를 호출합니다.** 분모가 `2^k·5^k`로 알려져 있으므로, `remove_factor(2)`와 `remove_factor(5)`만 하면 충분합니다.
+3. **`pack`의 후보 탐색(`pack.rs:105-175`)이 위상마다 `checked_div`, `mul_pow2`, 13개 거리 계산을 모두 정규화된 BigRat으로 합니다.**
 
 **수정안 (효과가 큰 순서):**
 - (a) `from_decimal_str`의 2·5 인수 제거.
@@ -266,7 +270,7 @@ probe 측정치(release, 1회 예열 후 1회, 노이즈 있음):
 
 ### M5. 솔버 비용 구조 📖
 
-- **Krawczyk와 SPD 잔차**는 행렬 원소마다 다음을 반복합니다([solver.rs:161-201](src/solver.rs#L161), [387-407](src/solver.rs#L387)).
+- **Krawczyk와 SPD 잔차**는 행렬 원소마다 다음을 반복합니다(`solver.rs:161-201`, `387-407`).
   - 새 `ExactIntAcc`를 만듭니다(720 B 0-초기화).
   - `value()`를 부릅니다. 90-림 `to_bigint`, 그다음 `BigRat::mul_pow2`, 그다음 `to_f64`를 거칩니다.
 
@@ -277,7 +281,7 @@ probe 측정치(release, 1회 예열 후 1회, 노이즈 있음):
   추정 5–20배 단축입니다. `gemm::exact_element`와 `stream`에도 같은 이득이 있습니다.
 - **SPD 저장 구조:** API는 희소(`SparseSym`)지만 내부는 밀집 n×n입니다.
   - 밀집 배열 `m`, `rad`, `seen`, `l`을 둡니다.
-  - λ_min **추정 전용**으로 O(n³) `approx_inverse`를 돌립니다([solver.rs:319-333](src/solver.rs#L319)).
+  - λ_min **추정 전용**으로 O(n³) `approx_inverse`를 돌립니다(`solver.rs:319-333`).
 
   `SPD_MAX_N = 2048`이면 밀집 배열 6개(약 170 MB)와 약 10¹⁰ flop이 증명이 아닌 휴리스틱에 쓰입니다.
   - 제안: 추정은 envelope Cholesky 성공 여부로 β를 이분 탐색하는 방식(인증에 쓰는 분해를 재사용)으로 바꿉니다.
@@ -285,7 +289,7 @@ probe 측정치(release, 1회 예열 후 1회, 노이즈 있음):
 
 ### M6. `CandidateView`/`FenceToken`이 고정(pinning)을 강제하지 못함 📖
 
-**위치:** [src/hot.rs:689-813](src/hot.rs#L689)
+**위치:** `src/hot.rs:689-813`
 
 `release(fence)`가 미완료 펜스에 대해 `Err(view)`를 돌려주는 설계입니다. 하지만 이 보장은 권고 수준에 그칩니다.
 - 사용자가 `drop(view)`하면 빌림이 끝나고 텐서를 변경할 수 있습니다. 그동안 장치(GPU/DMA)는 이미 받은 raw 포인터로 계속 읽습니다. `Drop` 구현이 없습니다.
@@ -305,22 +309,22 @@ probe 측정치(release, 1회 예열 후 1회, 노이즈 있음):
 
 | ID | 위치 | 내용 | 제안 |
 |---|---|---|---|
-| L1 | [cold.rs:317](src/cold.rs#L317) | `FRAME_HEADER_BYTES + payload_len`. `payload_len`은 `u32`에서 온 `usize`라, 32비트 타깃에서 debug 빌드면 오버플로 패닉(release는 랩어라운드되지만 길이 비교로 거부되어 무해) | `checked_add` 사용 |
+| L1 | `cold.rs:317` | `FRAME_HEADER_BYTES + payload_len`. `payload_len`은 `u32`에서 온 `usize`라, 32비트 타깃에서 debug 빌드면 오버플로 패닉(release는 랩어라운드되지만 길이 비교로 거부되어 무해) | `checked_add` 사용 |
 | L2 | `Cargo.toml` | MSRV 미선언. `as_chunks`(1.88), `f64::next_up`(1.86), `is_multiple_of`(1.87) 사용 | `rust-version = "1.88"` 추가 |
-| L3 | [ops/transc.rs:407-409](src/ops/transc.rs#L407) | 점 입력(`l == u`)도 `trig_point`를 두 번 평가. `sin_iv`도 끝점마다 급수를 따로 돌림. `exp`/`ln`도 같음([ops.rs:312](src/ops.rs#L312), [332](src/ops.rs#L332)) | `l == u` 지름길. A/B 쌍 방식으로 하한·상한을 한 번에 계산 |
-| L4 | [ops/transc.rs:297-306](src/ops/transc.rs#L297) | `pi_bounds`를 호출마다 Machin 급수로 재계산. 180비트에서 약 40 µs로 sin(1)의 15–30%. 4,270비트까지 필요 | π를 약 4,400비트 16진 상수로 내장하고 필요한 정밀도로 directed 절단. 결정론 유지, 의존성 0 |
-| L5 | [hot.rs:700-702](src/hot.rs#L700) | `dot`의 `any_empty`가 비순수 블록이 하나라도 있으면 **모든 원소**에 `get()`을 호출 | 블록별 "특수 상태 개수" 카운터를 `set`에서 유지 |
-| L6 | [hot.rs:730-734](src/hot.rs#L730) | 비순수 블록의 위상 0 원소도 `add_product_phase`로 가서 누산기를 승격(promote). 이후 순수 블록까지 136비트 주입 | 두 위상이 모두 0이면 `add_product` 사용 |
-| L7 | [hot.rs:735-738](src/hot.rs#L735) | 비영 위상끼리의 곱이나 `lo ≠ 0`이면 `extra` BigRat에 원소마다 gcd 덧셈 | 결합 위상별 승격 누산기 또는 공통 분모 정수 누적 |
-| L8 | [hot.rs:613-615](src/hot.rs#L613) | `block_r_exp`가 블록의 **첫** 반경으로 고정됨. 이후 2^±127 밖의 반경은 sideband로 가거나 `MIN_POSITIVE`로 부풀려짐. `has_sideband`는 리셋되지 않고 `prov_flags` 하위 4비트(flags)는 항상 0 | 블록 재지수화(rebias) 또는 문서화 |
-| L9 | [bigint.rs:673-677](src/bigint.rs#L673) | `if s >= 128` 안에서 같은 조건을 다시 검사(죽은 분기) | 내부 분기 삭제 |
-| L10 | [stream.rs:40-42](src/stream.rs#L40), [126](src/stream.rs#L126) | `let _ = acc.add_product(..)`로 오류 무시. 유한 입력에서는 사실상 실패하지 않지만 근거가 코드에 없음 | `debug_assert!(r.is_ok())`와 근거 주석, 또는 상태 전파 |
-| L11 | [acc.rs:245](src/acc.rs#L245) | `merge`가 승격·flush가 필요 없어도 `other`를 항상 복제(720 B) | 필요할 때만 복제(`Cow`) |
-| L12 | [acc.rs:285-287](src/acc.rs#L285) | `is_zero`가 비0 림이 있으면 `to_bigint()`를 수행 | flush한 복사본의 림 검사로 충분 |
-| L13 | [ops.rs:103-128](src/ops.rs#L103) | `contains`, `collapse`, `precision_met_*`는 `is_canonical()`을 검사하지 않음(다른 연산은 검사). `unwrap_or_default()`가 `None`을 `(0,0)`으로 숨김 | 진입 검사 통일 |
-| L14 | [ops.rs:487-500](src/ops.rs#L487) | `DiskBall::normalize`는 `pack` 실패 시 중심을 Cold 표현으로 맞추지 못한 채 `Ok`와 `RangeWidened`를 반환 | 명시적 오류 상태 또는 문서화 |
-| L15 | [ffi.rs:243](src/ffi.rs#L243), [261-263](src/ffi.rs#L261) | 용량이 부족하면 `ResourceLimit`만 반환하고 필요한 크기는 `out_len`/`out_count`에 쓰지 않음. `vals == NULL`도 `InvalidInput`이 아니라 `ResourceLimit` | 필요 크기를 기록하는 C 관례(cap=0으로 크기 조회) 적용. null은 `InvalidInput` |
-| L16 | [pack.rs:105-135](src/pack.rs#L105) | 위상당 13개 후보 × 최대 5위상의 BigRat 거리 계산. `pack(1/7)` 약 23–33 µs가 모든 Cold 연산의 바닥 비용 | M4-(b)와 같은 정수화 |
+| L3 | `ops/transc.rs:407-409` | 점 입력(`l == u`)도 `trig_point`를 두 번 평가. `sin_iv`도 끝점마다 급수를 따로 돌림. `exp`/`ln`도 같음(`ops.rs:312`, `332`) | `l == u` 지름길. A/B 쌍 방식으로 하한·상한을 한 번에 계산 |
+| L4 | `ops/transc.rs:297-306` | `pi_bounds`를 호출마다 Machin 급수로 재계산. 180비트에서 약 40 µs로 sin(1)의 15–30%. 4,270비트까지 필요 | π를 약 4,400비트 16진 상수로 내장하고 필요한 정밀도로 directed 절단. 결정론 유지, 의존성 0 |
+| L5 | `hot.rs:700-702` | `dot`의 `any_empty`가 비순수 블록이 하나라도 있으면 **모든 원소**에 `get()`을 호출 | 블록별 "특수 상태 개수" 카운터를 `set`에서 유지 |
+| L6 | `hot.rs:730-734` | 비순수 블록의 위상 0 원소도 `add_product_phase`로 가서 누산기를 승격(promote). 이후 순수 블록까지 136비트 주입 | 두 위상이 모두 0이면 `add_product` 사용 |
+| L7 | `hot.rs:735-738` | 비영 위상끼리의 곱이나 `lo ≠ 0`이면 `extra` BigRat에 원소마다 gcd 덧셈 | 결합 위상별 승격 누산기 또는 공통 분모 정수 누적 |
+| L8 | `hot.rs:613-615` | `block_r_exp`가 블록의 **첫** 반경으로 고정됨. 이후 2^±127 밖의 반경은 sideband로 가거나 `MIN_POSITIVE`로 부풀려짐. `has_sideband`는 리셋되지 않고 `prov_flags` 하위 4비트(flags)는 항상 0 | 블록 재지수화(rebias) 또는 문서화 |
+| L9 | `bigint.rs:673-677` | `if s >= 128` 안에서 같은 조건을 다시 검사(죽은 분기) | 내부 분기 삭제 |
+| L10 | `stream.rs:40-42`, `126` | `let _ = acc.add_product(..)`로 오류 무시. 유한 입력에서는 사실상 실패하지 않지만 근거가 코드에 없음 | `debug_assert!(r.is_ok())`와 근거 주석, 또는 상태 전파 |
+| L11 | `acc.rs:245` | `merge`가 승격·flush가 필요 없어도 `other`를 항상 복제(720 B) | 필요할 때만 복제(`Cow`) |
+| L12 | `acc.rs:285-287` | `is_zero`가 비0 림이 있으면 `to_bigint()`를 수행 | flush한 복사본의 림 검사로 충분 |
+| L13 | `ops.rs:103-128` | `contains`, `collapse`, `precision_met_*`는 `is_canonical()`을 검사하지 않음(다른 연산은 검사). `unwrap_or_default()`가 `None`을 `(0,0)`으로 숨김 | 진입 검사 통일 |
+| L14 | `ops.rs:487-500` | `DiskBall::normalize`는 `pack` 실패 시 중심을 Cold 표현으로 맞추지 못한 채 `Ok`와 `RangeWidened`를 반환 | 명시적 오류 상태 또는 문서화 |
+| L15 | `ffi.rs:243`, `261-263` | 용량이 부족하면 `ResourceLimit`만 반환하고 필요한 크기는 `out_len`/`out_count`에 쓰지 않음. `vals == NULL`도 `InvalidInput`이 아니라 `ResourceLimit` | 필요 크기를 기록하는 C 관례(cap=0으로 크기 조회) 적용. null은 `InvalidInput` |
+| L16 | `pack.rs:105-135` | 위상당 13개 후보 × 최대 5위상의 BigRat 거리 계산. `pack(1/7)` 약 23–33 µs가 모든 Cold 연산의 바닥 비용 | M4-(b)와 같은 정수화 |
 
 ---
 
@@ -390,39 +394,39 @@ probe 측정치(release, 1회 예열 후 1회, 노이즈 있음):
 ## 9. 조치 현황 (2026-12-09)
 
 가이드 `rpsi10 (1).md`의 4단계 계획(1: H1–H3·M1·M2, 2: 캡슐화·M6·워크스페이스 분리, 3: 성능, 4: L 항목·테스트·정오표)을 반영했습니다.
-테스트 이름은 단위 테스트(모듈 경로 생략)와 [tests/review_regressions.rs](tests/review_regressions.rs)(접두어가 항목 번호)를 섞어 적었습니다.
+테스트 이름은 단위 테스트(모듈 경로 생략)와 [tests/review_regressions.rs](../../tests/review_regressions.rs)(접두어가 항목 번호)를 섞어 적었습니다.
 
 ### 9.1 항목별
 
 | ID | 조치 | 위치 | 검증 |
 |---|---|---|---|
-| H1 | 비유한(오버플로) 원소는 목표 반경과 무관하게 항상 정확 재계산. 조기 종료는 유한 반경 원소에만. 표현 불가 원소는 정규형 Entire `(+0.0, +∞)`이고 `valid()`가 이를 받음 | [gemm.rs](src/gemm.rs) | `target_radius_triggers_exact_recompute`, `h1_gemm_target_radius_recomputes_overflowed_elements`, `h1_gemm_true_overflow_is_canonical_entire` |
-| H2 | Hot 타입·`ExactIntAcc` 필드를 `pub(crate)`로, 접근자 추가. `is_pure_block -> Option<bool>`. 위조 값도 패닉 없이 Entire/`InvalidInput` | [hot.rs](src/hot.rs), [acc.rs](src/acc.rs) | `invalid_states_are_rejected_without_panics`, `h2_invalid_hot_values_are_rejected_without_panics` |
-| H3 | C ABI를 [capi/](capi/) 크레이트(`rpsi10-capi`)로 분리. `pub unsafe extern "C" fn` + `# Safety`, 모든 진입점에 `catch_unwind` | [capi/src/lib.rs](capi/src/lib.rs) | `ffi_add_and_errors`, `ffi_null_pointers_are_invalid_input`, `abi_layout` |
-| M1 | `HotLazy::from_scalar`가 잔차를 반경에 흡수: `r' = RU(r + \|lo\|·φ_up)` | [hot.rs](src/hot.rs) | `lazy_chain_absorbs_stream_c_residual`, `m1_lazy_chain_with_residual_stays_finite_and_sound` |
-| M2 | 비정규·경계 피연산자는 정수 경로. **추가 발견(§9.3)**: 0/부호 판정을 최적화 장벽(`opaque_bits`) 뒤의 비트 검사로 통일 | [fpu_guard.rs](src/fpu_guard.rs) 외 | `m2_add_up_mul_up_are_tight_on_subnormals`, `m2_directed_helpers_are_sound_under_ftz_daz` |
-| M3 | Cold 복소 곱을 정확 끝점 직접식으로(`pack` 2회). 카라추바는 `mul_karatsuba`로 보존 | [ops.rs](src/ops.rs) | `m3_complex_mul_direct_is_tight` |
-| M4 | (a) 10진 리터럴은 지수로 크기 상하계를 먼저 구해 Entire/최소 공을 즉시 결정. (b) `pack` 후보 탐색을 정수 분수 비교로(BigRat gcd 제거). (c) Lehmer gcd | [bigint.rs](src/bigint.rs), [pack.rs](src/pack.rs) | `integer_pack_is_bit_identical_to_reference`(구 구현과 비트 동일), `decimal_parse_matches_gcd_reduction`, `lehmer_gcd_matches_euclid`, `m4_extreme_decimal_literals_are_decided_by_magnitude` |
-| M5 | Krawczyk: 누산기 1개를 `reset()`으로 재사용, `abs_to_f64_up()`으로 BigRat 변환 제거. SPD: 프로파일(envelope) 저장 Cholesky, 역반복 추정(분해 1–2회) | [solver.rs](src/solver.rs), [acc.rs](src/acc.rs) | `abs_to_f64_up_matches_bigrat_path`, `reset_is_indistinguishable_from_new`, `spd_indefinite_with_negative_alpha`, `spd_dense_profile` |
-| M6 | `begin_async(&mut self) -> (AsyncBorrow, FenceToken)`. `AsyncBorrow`의 `Drop`이 펜스 완료를 기다림. 빌린 동안 텐서 변경은 컴파일 오류 | [hot.rs](src/hot.rs) | `async_borrow_drop_waits_for_the_fence`, `candidate_view_rejects_nan_and_certifies` |
-| L1 | `checked_add` | [cold.rs](src/cold.rs) | 기존 프레임 테스트 |
+| H1 | 비유한(오버플로) 원소는 목표 반경과 무관하게 항상 정확 재계산. 조기 종료는 유한 반경 원소에만. 표현 불가 원소는 정규형 Entire `(+0.0, +∞)`이고 `valid()`가 이를 받음 | [gemm.rs](../../src/gemm.rs) | `target_radius_triggers_exact_recompute`, `h1_gemm_target_radius_recomputes_overflowed_elements`, `h1_gemm_true_overflow_is_canonical_entire` |
+| H2 | Hot 타입·`ExactIntAcc` 필드를 `pub(crate)`로, 접근자 추가. `is_pure_block -> Option<bool>`. 위조 값도 패닉 없이 Entire/`InvalidInput` | [hot.rs](../../src/hot.rs), [acc.rs](../../src/acc.rs) | `invalid_states_are_rejected_without_panics`, `h2_invalid_hot_values_are_rejected_without_panics` |
+| H3 | C ABI를 [capi/](../../capi/) 크레이트(`rpsi10-capi`)로 분리. `pub unsafe extern "C" fn` + `# Safety`, 모든 진입점에 `catch_unwind` | [capi/src/lib.rs](../../capi/src/lib.rs) | `ffi_add_and_errors`, `ffi_null_pointers_are_invalid_input`, `abi_layout` |
+| M1 | `HotLazy::from_scalar`가 잔차를 반경에 흡수: `r' = RU(r + \|lo\|·φ_up)` | [hot.rs](../../src/hot.rs) | `lazy_chain_absorbs_stream_c_residual`, `m1_lazy_chain_with_residual_stays_finite_and_sound` |
+| M2 | 비정규·경계 피연산자는 정수 경로. **추가 발견(§9.3)**: 0/부호 판정을 최적화 장벽(`opaque_bits`) 뒤의 비트 검사로 통일 | [fpu_guard.rs](../../src/fpu_guard.rs) 외 | `m2_add_up_mul_up_are_tight_on_subnormals`, `m2_directed_helpers_are_sound_under_ftz_daz` |
+| M3 | Cold 복소 곱을 정확 끝점 직접식으로(`pack` 2회). 카라추바는 `mul_karatsuba`로 보존 | [ops.rs](../../src/ops.rs) | `m3_complex_mul_direct_is_tight` |
+| M4 | (a) 10진 리터럴은 지수로 크기 상하계를 먼저 구해 Entire/최소 공을 즉시 결정. (b) `pack` 후보 탐색을 정수 분수 비교로(BigRat gcd 제거). (c) Lehmer gcd | [bigint.rs](../../src/bigint.rs), [pack.rs](../../src/pack.rs) | `integer_pack_is_bit_identical_to_reference`(구 구현과 비트 동일), `decimal_parse_matches_gcd_reduction`, `lehmer_gcd_matches_euclid`, `m4_extreme_decimal_literals_are_decided_by_magnitude` |
+| M5 | Krawczyk: 누산기 1개를 `reset()`으로 재사용, `abs_to_f64_up()`으로 BigRat 변환 제거. SPD: 프로파일(envelope) 저장 Cholesky, 역반복 추정(분해 1–2회) | [solver.rs](../../src/solver.rs), [acc.rs](../../src/acc.rs) | `abs_to_f64_up_matches_bigrat_path`, `reset_is_indistinguishable_from_new`, `spd_indefinite_with_negative_alpha`, `spd_dense_profile` |
+| M6 | `begin_async(&mut self) -> (AsyncBorrow, FenceToken)`. `AsyncBorrow`의 `Drop`이 펜스 완료를 기다림. 빌린 동안 텐서 변경은 컴파일 오류 | [hot.rs](../../src/hot.rs) | `async_borrow_drop_waits_for_the_fence`, `candidate_view_rejects_nan_and_certifies` |
+| L1 | `checked_add` | [cold.rs](../../src/cold.rs) | 기존 프레임 테스트 |
 | L2 | `rust-version = "1.88"` | `Cargo.toml` | CI(로컬에 1.88 없음) |
-| L3 | `l == u`면 `trig_point` 1회. `exp`/`ln`은 유지(§9.2-6) | [ops/transc.rs](src/ops/transc.rs) | 초월함수 테스트 |
-| L4 | π를 4 414비트 16진 표로 내장(초과 정밀도만 Machin) | [ops/transc.rs](src/ops/transc.rs) | `pi_table_matches_machin` |
-| L5 | 블록별 `special_count`로 `dot`의 특수 상태 검사 축소 | [hot.rs](src/hot.rs) | 기존 `dot` 테스트 |
-| L6 | 두 위상이 0이면 `add_product`(승격 없음) | [hot.rs](src/hot.rs) | `dot_mixed_phases_and_residuals_is_exact` |
-| L7 | 결합 위상별 정확 누산기(원소별 BigRat 제거) | [hot.rs](src/hot.rs) | 같음 |
-| L8 | 정책 문서화(첫 반경으로 지수 결정, 범위 밖은 올림 또는 sideband). `has_sideband`는 매 `set`에서 재계산 | [hot.rs](src/hot.rs) | — |
-| L9 | 죽은 분기 삭제 | [bigint.rs](src/bigint.rs) | — |
-| L10 | `debug_assert!` + 실패 시 반경 `+∞`(건전한 퇴화) | [stream.rs](src/stream.rs) | — |
-| L11 | 승격이 필요할 때만 `other` 복제 | [acc.rs](src/acc.rs) | `merge_of_mixed_modes_without_clone_is_exact` |
-| L12 | 읽기 전용 캐리 전파로 판정 | [acc.rs](src/acc.rs) | 기존 테스트 |
-| L13 | 비정규 레코드: 정밀도 술어 `false`, 3값 술어 `Unknown`, `collapse` Entire | [ops.rs](src/ops.rs) | `l13_non_canonical_records_give_no_information` |
-| L14 | `normalize` 실패를 `ResourceLimit` + `OVERFLOW`로 보고 | [ops.rs](src/ops.rs) | — |
-| L15 | 필요 크기 항상 기록, `buf = NULL, cap = 0` 크기 조회, null은 `InvalidInput` | [capi/src/lib.rs](capi/src/lib.rs) | `frame_size_query_reports_required_size` |
-| L16 | M4(b)와 같음 | [pack.rs](src/pack.rs) | 같음 |
+| L3 | `l == u`면 `trig_point` 1회. `exp`/`ln`은 유지(§9.2-6) | [ops/transc.rs](../../src/ops/transc.rs) | 초월함수 테스트 |
+| L4 | π를 4 414비트 16진 표로 내장(초과 정밀도만 Machin) | [ops/transc.rs](../../src/ops/transc.rs) | `pi_table_matches_machin` |
+| L5 | 블록별 `special_count`로 `dot`의 특수 상태 검사 축소 | [hot.rs](../../src/hot.rs) | 기존 `dot` 테스트 |
+| L6 | 두 위상이 0이면 `add_product`(승격 없음) | [hot.rs](../../src/hot.rs) | `dot_mixed_phases_and_residuals_is_exact` |
+| L7 | 결합 위상별 정확 누산기(원소별 BigRat 제거) | [hot.rs](../../src/hot.rs) | 같음 |
+| L8 | 정책 문서화(첫 반경으로 지수 결정, 범위 밖은 올림 또는 sideband). `has_sideband`는 매 `set`에서 재계산 | [hot.rs](../../src/hot.rs) | — |
+| L9 | 죽은 분기 삭제 | [bigint.rs](../../src/bigint.rs) | — |
+| L10 | `debug_assert!` + 실패 시 반경 `+∞`(건전한 퇴화) | [stream.rs](../../src/stream.rs) | — |
+| L11 | 승격이 필요할 때만 `other` 복제 | [acc.rs](../../src/acc.rs) | `merge_of_mixed_modes_without_clone_is_exact` |
+| L12 | 읽기 전용 캐리 전파로 판정 | [acc.rs](../../src/acc.rs) | 기존 테스트 |
+| L13 | 비정규 레코드: 정밀도 술어 `false`, 3값 술어 `Unknown`, `collapse` Entire | [ops.rs](../../src/ops.rs) | `l13_non_canonical_records_give_no_information` |
+| L14 | `normalize` 실패를 `ResourceLimit` + `OVERFLOW`로 보고 | [ops.rs](../../src/ops.rs) | — |
+| L15 | 필요 크기 항상 기록, `buf = NULL, cap = 0` 크기 조회, null은 `InvalidInput` | [capi/src/lib.rs](../../capi/src/lib.rs) | `frame_size_query_reports_required_size` |
+| L16 | M4(b)와 같음 | [pack.rs](../../src/pack.rs) | 같음 |
 
-**§5 테스트 공백:** 1(회귀) ✅, 3(FTZ/DAZ) ✅. 2(속성)는 의존성 없이 자체 xorshift 대조로 부분 반영(`pack` 300건, 누산기 400건, `add_up`/`mul_up` 4 000건). 5(교차 검증)는 Lehmer↔Euclid, π 표↔Machin, `pack`↔구 구현으로 부분 반영. 4(퍼징)는 미착수. 6(Miri)·7(타깃 매트릭스)은 [.github/workflows/ci.yml](.github/workflows/ci.yml)에 작성했고, GitHub Actions에서 모두 통과했습니다([§9.4](#94-로컬에서-검증하지-못한-것)).
+**§5 테스트 공백:** 1(회귀) ✅, 3(FTZ/DAZ) ✅. 2(속성)는 의존성 없이 자체 xorshift 대조로 부분 반영(`pack` 300건, 누산기 400건, `add_up`/`mul_up` 4 000건). 5(교차 검증)는 Lehmer↔Euclid, π 표↔Machin, `pack`↔구 구현으로 부분 반영. 4(퍼징)는 미착수. 6(Miri)·7(타깃 매트릭스)은 [.github/workflows/ci.yml](../../.github/workflows/ci.yml)에 작성했고, GitHub Actions에서 모두 통과했습니다([§9.4](#94-로컬에서-검증하지-못한-것)).
 
 **§6 빌드:** 워크스페이스 분리 ✅(코어 `rlib`이 `--no-default-features`로 clippy 통과). `lto`는 그대로입니다.
 

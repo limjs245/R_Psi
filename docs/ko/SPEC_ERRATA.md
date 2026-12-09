@@ -1,7 +1,9 @@
 # R_Psi v10.0 명세 정오표 (rpsi10 구현 기준)
 
+[English](../en/SPEC_ERRATA.md) | **한국어**
+
 구현과 검수 과정에서 확인된 명세 본문 수정 사항입니다. 각 항목은 코드와 테스트로 검증되어 있습니다.
-절 번호는 `r_psi_v10_0_rust.md`(Rust 명세) 기준이고, (S)는 `r_psi_v10_0_standalone_specification.md`입니다.
+절 번호는 `spec/r_psi_v10_0_rust.md`(Rust 명세) 기준이고, (S)는 `spec/r_psi_v10_0_standalone_specification.md`입니다. `docs/en/spec/`의 영문 번역도 절 번호가 같습니다.
 
 | # | 위치 | 현재 명세 | 수정안 | 근거 코드 / 테스트 |
 |---|---|---|---|---|

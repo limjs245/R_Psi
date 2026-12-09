@@ -1,4 +1,4 @@
-# CODE_REVIEW.md §5–§6: std / no_std / MSRV / clippy / capi / 타깃 매트릭스 / Miri.
+# docs/ko/CODE_REVIEW.md §5–§6: std / no_std / MSRV / clippy / capi / 타깃 매트릭스 / Miri.
 name: ci
 
 on:
