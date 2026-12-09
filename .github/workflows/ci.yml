@@ -16,10 +16,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-14] # macos-14 = aarch64 (FPCR 분기)
+        os: [ubuntu-latest, windows-latest, macos-latest] # macos-latest = Apple Silicon aarch64 (FPCR 분기)
         toolchain: [stable, "1.88"]                   # 1.88 = Cargo.toml rust-version
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ matrix.toolchain }}
@@ -34,7 +34,7 @@ jobs:
     # 32비트: 빠른 경로가 모두 꺼지는 경로, L1(길이 덧셈 오버플로)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: i686-unknown-linux-gnu
@@ -44,7 +44,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -57,7 +57,7 @@ jobs:
     # check_fpu_env() == false 이므로 모든 연산이 정확 정수 경로를 탑니다.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@nightly
         with:
           components: miri

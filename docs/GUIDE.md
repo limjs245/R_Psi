@@ -571,7 +571,7 @@ assert_eq!(certify_spd(&indefinite, Some(0.0)).status, RPsiStatus::Inconclusive)
 - `radius_norm`: `‖R‖∞`의 상계
 - `residual_norm`: `‖E‖∞`의 상계
 
-두 솔버 모두 FPU 환경 검사에 실패하면 `Unsupported`를 반환합니다.
+두 솔버 모두 FPU 환경 검사에 실패하면 `Unsupported`를 반환합니다. 입력 오류(`InvalidInput`, `ResourceLimit`)는 그보다 먼저 판정하므로 플랫폼과 관계없이 같은 상태가 나옵니다.
 
 `solver::OpTicks`는 결정론적 논리 비용 예산(`words(a) · words(b)`) 도구입니다. 같은 입력이면 항상 같은 지점에서 `ResourceLimit`으로 멈춥니다.
 

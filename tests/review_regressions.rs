@@ -7,7 +7,7 @@
 
 use rpsi10::bigint::BigRat;
 use rpsi10::cold::{ColdRecord, T_MIN, T_ZERO};
-use rpsi10::fpu_guard::{add_up, check_fpu_env, mul_up};
+use rpsi10::fpu_guard::{add_up, mul_up};
 use rpsi10::gemm::{gemm_certified, BallMatrix, GemmOptions};
 use rpsi10::hot::{HotLazy, HotScalar, HotTensor};
 use rpsi10::ops::{self, ComplexBall};
@@ -220,6 +220,7 @@ mod mxcsr {
     #[test]
     fn m2_directed_helpers_are_sound_under_ftz_daz() {
         use super::*;
+        use rpsi10::fpu_guard::check_fpu_env;
         use std::hint::black_box;
         let a = f64::from_bits(3); // subnormal
         let b = 0.75f64;
